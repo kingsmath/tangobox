@@ -383,20 +383,32 @@
       <div id="pane-dj">
         <div class="toolbar">
           <select id="mode-select">
-            <option value="basic">기본 편성 (로맨틱4 리드미컬4 발스3 화려4 조용4 밀롱가3)</option>
+            <optgroup label="시간에 맞추기 (뒤로 갈수록 감성 · 끝곡 라 쿰파르시타)">
+              <option value="milonga-h">밀롱가 (탱4 탱4 발3 탱4 탱4 밀3)</option>
+              <option value="prongga-h">쁘롱가 (탱탱탱발 탱탱탱밀 · 3곡씩)</option>
+              <option value="prongga-3h">쁘롱가 3시간 추천 순서 (항상 같은 순서)</option>
+            </optgroup>
+            <optgroup label="세트 수로 만들기">
+            <option value="basic" selected>기본 편성 (로맨틱4 리드미컬4 발스3 화려4 조용4 밀롱가3)</option>
             <option value="random">랜덤 편성 (분위기 랜덤 · 탱4탱4발3 탱4탱4밀3)</option>
             <option value="practice">쁘롱가 (탱탱탱발 탱탱탱밀 · 2곡씩)</option>
             <option value="prongga-3">쁘롱가 (탱탱탱발 탱탱탱밀 · 3곡씩)</option>
-            <option value="prongga-3h">쁘롱가 3시간 추천 순서 (3곡씩 · 뒤로 갈수록 감성 · 끝곡 라 쿰파르시타)</option>
+            </optgroup>
+            <optgroup label="곡만 랜덤으로">
             <option value="rnd-all">완전 랜덤 (탱고·발스·밀롱가 뒤섞기 · 코르티나 없음)</option>
             <option value="rnd-tango">탱고 랜덤 (코르티나 없음)</option>
             <option value="rnd-vals">발스 랜덤 (코르티나 없음)</option>
             <option value="rnd-milonga">밀롱가 랜덤 (코르티나 없음)</option>
+            </optgroup>
           </select>
           <select id="count-input" hidden>
             <option value="10">10곡</option>
             <option value="20">20곡</option>
             <option value="30" selected>30곡</option>
+          </select>
+          <select id="hours-input" hidden>
+            <option value="2">2시간</option><option value="3" selected>3시간</option>
+            <option value="4">4시간</option><option value="5">5시간</option>
           </select>
           <select id="sets-input">
             <option value="1">1세트</option><option value="2">2세트</option>
@@ -729,8 +741,14 @@ function singerText(sg){
 /** 악단 소개 — 'Francisco Lomuto' 처럼 성만 키로 들어 있는 악단도 찾는다 */
 const orchProfile = name => INFO.orchestras[name] || INFO.orchestras[String(name).split(' ').pop()] || null;
 /** 해설을 찾을 때 쓰는 곡 제목 (오케스트라 표기·괄호 제거) */
+const SONG_KEYS = new Map();             // 편성할 때 수만 번 불리므로 한 번 계산한 값을 기억해 둔다
 function songKey(song){
-  return String(song.title).split(/\s*[—–]\s*/)[0].replace(/\([^)]*\)/g, '').trim();
+  let k = SONG_KEYS.get(song.title);
+  if(k === undefined){
+    k = String(song.title).split(/\s*[—–]\s*/)[0].replace(/\([^)]*\)/g, '').trim();
+    SONG_KEYS.set(song.title, k);
+  }
+  return k;
 }
 /** 화면에 보여 줄 곡 제목 — "혼합" 딴다용으로 붙은 "— 오케스트라" 표기만 떼어낸다
  *  (괄호 속 연도·가수 같은 구분 정보는 그대로 둔다) */
@@ -907,7 +925,88 @@ const PRONGGA_3H = [
   ['closing-001','마지막 곡']
 ];
 
-function buildProgram(mode, sets, cortinaSec, songCount){
+/* ---- 시간 맞춤 편성 (밀롱가 · 쁘롱가 2~5시간) ---- */
+const TIMED_MODES = {
+  'milonga-h': {pattern:['tango','tango','vals','tango','tango','milonga'], tango:4},
+  'prongga-h': {pattern:['tango','tango','tango','vals','tango','tango','tango','milonga'], tango:3}
+};
+const isTimedMode = mode => !!TIMED_MODES[mode];
+const CLOSING_TANDA = 'closing-001';                          // 끝곡 라 쿰파르시타
+const LUSH_TANDAS = new Set(['tango-033', 'tango-4-067']);    // 디살리 50년대 — 태그는 리드미컬이지만 뒤쪽에 어울린다
+
+/** 프로그램 전체 길이(초) — 곡 + 곡 사이 정적 + 코르티나 */
+const programSeconds = slots => slots.reduce((a, s) => a + (s.kind === 'cortina' ? s.seconds
+  : totalDur(slotSongs(s)) + SONG_GAP_SEC * Math.max(0, slotSongs(s).length - 1)), 0);
+
+/** 탱고 딴다 total 개 중 i 번째(0부터)의 성격.
+ *  앞 = 리듬, 가운데 = 서정, 뒤 1/3 = 감성. 뿌글리에세는 뒤에서만, 마지막 탱고와 그 앞쪽에 띄엄띄엄 나온다.
+ *  밀롱가는 앞·가운데에서 리듬↔서정을 번갈아 대비시킨다. */
+function timedStage(mode, i, total, hours){
+  const p = total > 1 ? i / (total - 1) : 1, back = total - 1 - i;
+  const maxLate = hours <= 2 ? 1 : hours <= 4 ? 2 : 3;
+  if(back === 0 || (p >= 2/3 && [0, 2, 5].indexOf(back) >= 0 && [0, 2, 5].indexOf(back) < maxLate))
+    return {role:'감성', late:true, fits:(t, songs) => songs.every(isLateSong)};
+  const rhythm = {role:'리듬', late:false, fits:t => t.axis1 <= -1 && !LUSH_TANDAS.has(t.id)};
+  if(p >= 2/3){
+    if(hours >= 4 && back === 4) return rhythm;               // 긴 밤에는 후반에 한 번 분위기를 띄운다
+    return {role:'감성', late:false, fits:t => t.axis1 >= 1 || LUSH_TANDAS.has(t.id)};
+  }
+  if(mode === 'milonga-h'){
+    if(i % 2 === 0) return rhythm;
+    return {role:'서정', late:false, fits:t => t.axis1 >= 0 && t.axis1 <= (p < 1/3 ? 1 : 2)};
+  }
+  if(p < 1/3) return {role:'리듬', late:false, fits:t => t.axis1 <= 0 && !LUSH_TANDAS.has(t.id)};
+  return {role:'서정', late:false, fits:t => t.axis1 >= -1 && t.axis1 <= 1 && !LUSH_TANDAS.has(t.id)};
+}
+
+/** 딴다 count 개 + 끝곡으로 한 번 짜 본다. */
+function buildTimedOnce(mode, count, hours, cortinaSec){
+  const cfg = TIMED_MODES[mode], slots = [], used = new Set(), recent = [];
+  const taken = {'t:la cumparsita':1};                        // 끝곡으로만 튼다
+  const seq = Array.from({length:count}, (_, i) => cfg.pattern[i % cfg.pattern.length]);
+  // 끝곡 바로 앞은 탱고가 되도록, 발스·밀롱가로 끝나면 하나 앞으로 당긴다
+  if(seq[count-1] !== 'tango') [seq[count-1], seq[count-2]] = [seq[count-2], seq[count-1]];
+  const total = seq.filter(g => g === 'tango').length;
+  let no = 0;
+  for(const g of seq){
+    const n = g === 'tango' ? cfg.tango : 3;
+    const st = g === 'tango' ? timedStage(mode, no++, total, hours) : null;
+    const pool = DATA[g].filter(t => !used.has(t.id)).map(t => ({t, songs:expandSongs(t, n, taken)}))
+      .filter(x => x.songs.length >= n && (!st || st.late || !x.songs.some(isLateSong)));
+    // 점수가 낮을수록 좋은 딴다: 분위기 > 한 악단으로만 > 악단이 최근에 안 나옴 > 원래 짜인 딴다 그대로
+    const score = x => (st && !st.fits(x.t, x.songs) ? 8 : 0) + (isMixed(x.t) ? 6 : 0) +
+      (x.t.orchestra === recent[0] ? 9 : recent.slice(0, 3).includes(x.t.orchestra) ? 4 : 0) +
+      (x.t.songs.filter(s => x.songs.includes(s)).length < n ? 1 : 0);
+    if(!pool.length) return null;
+    const best = Math.min(...pool.map(score));
+    const cand = pool.filter(x => score(x) === best);
+    const x = cand[Math.floor(Math.random() * cand.length)];
+    x.songs.forEach(s => { taken[s.id] = 1; taken['t:' + songKey(s).toLowerCase()] = 1; });
+    used.add(x.t.id); recent.unshift(x.t.orchestra);
+    slots.push({id:uid(), kind:'tanda', tandaId:x.t.id, count:n, role:st ? st.role : null,
+                songIds:x.songs.map(s => s.id)});
+    if(cortinaSec > 0) slots.push(mkCortina(cortinaSec));
+  }
+  slots.push(mkTanda(findTanda(CLOSING_TANDA), 1, '마지막 곡'));
+  return slots;
+}
+/** 여러 번 짜 보고 원하는 시간에 가장 가까운 것을 쓴다. */
+function buildTimedProgram(mode, hours, cortinaSec){
+  const want = hours * 3600;
+  const per = (mode === 'milonga-h' ? 610 : 510) + cortinaSec;  // 딴다 하나의 대략 길이
+  let count = Math.max(4, Math.round((want - 192) / per)), best = null, bestGap = Infinity;
+  for(let k = 0; k < 12 && bestGap > 120; k++){
+    const slots = buildTimedOnce(mode, count, hours, cortinaSec);
+    if(!slots){ count--; continue; }
+    const diff = programSeconds(slots) - want;
+    if(Math.abs(diff) < bestGap){ best = slots; bestGap = Math.abs(diff); }
+    if(diff > per / 2) count--; else if(diff < -per / 2) count++;
+  }
+  return best || [];
+}
+
+function buildProgram(mode, sets, cortinaSec, songCount, hours){
+  if(isTimedMode(mode)) return buildTimedProgram(mode, hours, cortinaSec);
   if(isRandomMode(mode)) return buildRandomProgram(mode, songCount);
   if(mode === 'prongga-3h'){
     const out = [];
@@ -1123,7 +1222,7 @@ function renderProgram(){
       return;
     }
     const used = new Set(programSlots.filter(s => s.kind === 'tanda').map(s => s.tandaId));
-    const need = g === 'tango' ? 4 : 3;
+    const need = g === 'tango' && !/^prongga/.test(programMode) ? 4 : 3;
     const t = pick(g, x => canFill(x, need), used);   // 손으로 추가할 때는 조건을 느슨하게
     const sec = parseInt(document.getElementById('cortina-seconds-input').value, 10) || 0;
     if(sec > 0) programSlots.push(mkCortina(sec));
@@ -1134,8 +1233,7 @@ function renderProgram(){
   list.appendChild(add);
 
   document.getElementById('program-summary').textContent = (randomNow ? n + '곡' : n + '개 딴다') +
-    ' · 약 ' + fmtLong(programSlots.reduce((a, s) => a + (s.kind === 'cortina' ? s.seconds
-      : totalDur(slotSongs(s)) + SONG_GAP_SEC * Math.max(0, slotSongs(s).length - 1)), 0));
+    ' · 약 ' + fmtLong(programSeconds(programSlots));
 }
 
 function moveSlot(slotId, dir){
@@ -1860,10 +1958,12 @@ function init(){
   const modeSel  = document.getElementById('mode-select');
   const setsSel  = document.getElementById('sets-input');
   const countSel = document.getElementById('count-input');
+  const hoursSel = document.getElementById('hours-input');
   function syncModeControls(){
     const rnd = isRandomMode(modeSel.value);
     countSel.hidden = !rnd;
-    setsSel.hidden  = rnd || modeSel.value === 'prongga-3h';
+    hoursSel.hidden = !isTimedMode(modeSel.value);
+    setsSel.hidden  = rnd || isTimedMode(modeSel.value) || modeSel.value === 'prongga-3h';
     secSel.hidden   = rnd;
     if(rnd && !countSel.value) countSel.value = '30';
   }
@@ -1877,7 +1977,7 @@ function init(){
     const sec   = isRandomMode(mode) ? 0 : (parseInt(secSel.value, 10) || 0);
     if(!isRandomMode(mode)){ settings.cortinaSeconds = sec; lsSet(LS.settings, settings); }
     programMode = mode;
-    programSlots = buildProgram(mode, sets, sec, count);
+    programSlots = buildProgram(mode, sets, sec, count, parseInt(hoursSel.value, 10) || 3);
     pos = null;
     renderProgram();
     if(isRandomMode(mode) && programSlots.length < count)

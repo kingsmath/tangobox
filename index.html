@@ -628,7 +628,38 @@ const DEFAULT_CORTINAS = [
   {id:'__c21', title:'Celia Cruz \u2014 La Vida Es Un Carnaval',       videoId:'7Ho86ggAVrY'},
   {id:'__c22', title:'Gipsy Kings \u2014 Bambol\u00e9o',              videoId:'7qbEt_lSib4'},
   {id:'__c23', title:'Perez Prado \u2014 Mambo No. 5',                 videoId:'7E9O0udSdOw'},
-  {id:'__c24', title:'Louis Prima \u2014 Sing, Sing, Sing',            videoId:'DeatP6oFD88'}
+  {id:'__c24', title:'Louis Prima \u2014 Sing, Sing, Sing',            videoId:'DeatP6oFD88'},
+  /* 2026-12-30 추가 30곡 — 전부 음원 */
+  {id:'__c25', title:'Stevie Wonder — Sir Duke', videoId:'ETFvmkIA6S4'},
+  {id:'__c26', title:'Michael Jackson — Billie Jean', videoId:'Kr4EQDVETuA'},
+  {id:'__c27', title:'Boney M. — Daddy Cool', videoId:'00Rdq62tdLE'},
+  {id:'__c28', title:'Gloria Gaynor — I Will Survive', videoId:'FHhZPp08s74'},
+  {id:'__c29', title:'Bill Withers — Lovely Day', videoId:'bEeaS6fuUoA'},
+  {id:'__c30', title:'Ben E. King — Stand by Me', videoId:'pKtLNYNWbBw'},
+  {id:'__c31', title:'The Temptations — My Girl', videoId:'C7ht_xsRkAY'},
+  {id:'__c32', title:'Nina Simone — My Baby Just Cares for Me', videoId:'Jim4wympeZ0'},
+  {id:'__c33', title:'Glenn Miller — In the Mood', videoId:'dVh3ZzVDZik'},
+  {id:'__c34', title:'Duke Ellington — Take the “A” Train', videoId:'r2G1fKYFgVU'},
+  {id:'__c35', title:'Dave Brubeck — Take Five', videoId:'-DHuW1h1wHw'},
+  {id:'__c36', title:'Henry Mancini — The Pink Panther Theme', videoId:'wDoDYEFIMas'},
+  {id:'__c37', title:'Andy Williams — Moon River', videoId:'3tuJ34YgW0c'},
+  {id:'__c38', title:'Elvis Presley — Can’t Help Falling in Love', videoId:'vGJTaP6anOU'},
+  {id:'__c39', title:'Chuck Berry — Johnny B. Goode', videoId:'uFeZ_x--aRg'},
+  {id:'__c40', title:'Ritchie Valens — La Bamba', videoId:'0ymdjg9v8zM'},
+  {id:'__c41', title:'Nat King Cole — Quizás, Quizás, Quizás', videoId:'pQilLqtSL-k'},
+  {id:'__c42', title:'Los Panchos — Bésame Mucho', videoId:'y48ecMhIwlQ'},
+  {id:'__c43', title:'Buena Vista Social Club — Chan Chan', videoId:'o5cELP06Mik'},
+  {id:'__c44', title:'Harry Belafonte — Jump in the Line', videoId:'reNWJMZtvU0'},
+  {id:'__c45', title:'Bob Marley — Three Little Birds', videoId:'lEY7F4iZvAw'},
+  {id:'__c46', title:'Sérgio Mendes — Mas Que Nada', videoId:'2GZwbKnjRyE'},
+  {id:'__c47', title:'Bobby Hebb — Sunny', videoId:'RmNqmZZk0Ow'},
+  {id:'__c48', title:'Frankie Valli — Can’t Take My Eyes Off You', videoId:'DYwQy_9JPtQ'},
+  {id:'__c49', title:'a-ha — Take On Me', videoId:'MIgK3zOk0zg'},
+  {id:'__c50', title:'Barry White — You’re the First, the Last, My Everything', videoId:'rEbwl4J09yE'},
+  {id:'__c51', title:'Carpenters — Top of the World', videoId:'dTMPTC4Bo5M'},
+  {id:'__c52', title:'Simon & Garfunkel — Mrs. Robinson', videoId:'9C1BCAgu2I8'},
+  {id:'__c53', title:'Domenico Modugno — Volare', videoId:'6jWsIpAbo-8'},
+  {id:'__c54', title:'Charles Trenet — La Mer', videoId:'j_KMyPQelxo'}
 ];
 const FADE_SEC = 5;
 
@@ -637,6 +668,7 @@ const LS = {
   videoMap:'tangoDJ.videoMap',   // 직접 바꾼 곡만 저장 (나머지는 데이터 내장값)
   cortinas:'tangoDJ.cortinas',
   settings:'tangoDJ.settings',
+  cortinaSet:'tangoDJ.cortinaSet',   // 기본 코르티나를 몇 번째 묶음까지 받았는지
   durCache:'tangoDJ.durCache'    // 데이터에 길이가 없는 영상(직접 바꾼 영상)의 길이
 };
 function lsGet(k, fb){ try{ const v = localStorage.getItem(k); return v ? JSON.parse(v) : fb; }catch(e){ return fb; } }
@@ -664,6 +696,14 @@ if(cortinas && cortinas.some(c => CORTINA_FIX[c.videoId])){
   lsSet(LS.cortinas, cortinas);
 }
 if(!cortinas){ cortinas = DEFAULT_CORTINAS.map(c => Object.assign({}, c)); lsSet(LS.cortinas, cortinas); }
+else if(cortinas.length && lsGet(LS.cortinaSet, 1) < 2){
+  // 예전부터 쓰던 브라우저에는 새로 추가한 30곡을 한 번만 덧붙인다 (직접 넣거나 지운 것은 그대로)
+  const have = new Set(cortinas.map(c => c.videoId));
+  cortinas = cortinas.concat(DEFAULT_CORTINAS.filter(c => +c.id.slice(3) >= 25 && !have.has(c.videoId))
+                                             .map(c => Object.assign({}, c)));
+  lsSet(LS.cortinas, cortinas);
+}
+lsSet(LS.cortinaSet, 2);
 let settings = lsGet(LS.settings, {cortinaSeconds:30});
 
 function builtinVideos(songId){
@@ -801,9 +841,17 @@ function toast(msg){
 }
 
 /* ================= 프로그램 생성 ================= */
-/** filters 를 앞에서부터 시도하며, 조건에 맞는 딴다를 무작위로 하나 고른다. */
-function pick(genre, filters, used){
+/* 규칙: 발스·밀롱가 없이 이어지는 탱고 묶음(탱탱탱, 탱탱) 안에는 같은 악단이 두 번 나오지 않는다.
+   혼합 딴다도 곡마다 실제 악단으로 따진다. */
+const songOrch = s => orchestraOf(SONG_TANDA[s.id], SONG_INDEX[s.id]);   // 같은 곡이 여러 딴다에 있어도 한 가지로 읽는다
+const orchKey = s => songOrch(s).trim().split(/\s+/).pop().toLowerCase();  // 'Canaro' = 'Francisco Canaro'
+const clashes = (songs, block) => songs.some(s => block.has(orchKey(s)));
+
+/** filters 를 앞에서부터 시도하며, 조건에 맞는 딴다를 무작위로 하나 고른다.
+ *  must 는 어떤 경우에도 어기지 않는 조건이다. */
+function pick(genre, filters, used, must){
   if(typeof filters === 'function') filters = [filters];
+  const DATA = {[genre]: must ? window.TANGO_DATA[genre].filter(must) : window.TANGO_DATA[genre]};
   for(const f of filters){
     const pool = DATA[genre].filter(t => !used.has(t.id) && f(t));
     if(pool.length) return pool[Math.floor(Math.random() * pool.length)];
@@ -849,9 +897,10 @@ const canFill = (t, need, taken) => expandSongs(t, need, taken).length >= need;
 const mkTanda = (t, count, role, taken) =>
   ({id:uid(), kind:'tanda', tandaId:t.id, count, role,
     songIds:expandSongs(t, count, taken).map(s => s.id)});
+let cortinaBag = [];                     // 한 프로그램 안에서 같은 코르티나가 되도록 겹치지 않게 섞어서 하나씩 꺼낸다
 function mkCortina(sec){
-  const pool = cortinaPool();
-  return {id:uid(), kind:'cortina', cortinaId: pool[Math.floor(Math.random()*pool.length)].id, seconds: sec};
+  if(!cortinaBag.length) cortinaBag = shuffled(cortinaPool().map(c => c.id));
+  return {id:uid(), kind:'cortina', cortinaId: cortinaBag.pop(), seconds: sec};
 }
 
 /* ---- 랜덤 모드 (세트·코르티나 없이 곡만 무작위로 뽑는다) ---- */
@@ -906,7 +955,7 @@ function buildRandomProgram(mode, want){
 /* ---- 쁘롱가: 앞은 리듬, 뒤로 갈수록 감성 ---- */
 /** 감정이 짙어 뒤쪽 1/3 에서만 트는 악단 */
 const LATE_ORCH = /Pugliese|Color Tango|Carlos García/;
-const isLateSong = s => LATE_ORCH.test(orchestraOf(SONG_TANDA[s.id], s));
+const isLateSong = s => LATE_ORCH.test(songOrch(s));
 /** 전체 탱고 딴다 total 개 중 i 번째(0부터)에 어울리는 딴다 조건과 표시 이름 */
 function arcStage(i, total){
   const p = total > 1 ? i / (total - 1) : 0;
@@ -920,8 +969,8 @@ const PRONGGA_3H = [
   ['tango-006','리듬'], ['tango-028','리듬'], ['tango-009','리듬'], ['vals-006',null],
   ['tango-3-054','리듬'], ['tango-3-053','리듬'], ['tango-016','리듬'], ['milonga-002',null],
   ['tango-3-046','서정'], ['tango-3-045','서정'], ['tango-3-042','리듬'], ['vals-002',null],
-  ['tango-040','서정'], ['tango-020','서정'], ['tango-035','감성'], ['milonga-011',null],
-  ['tango-3-050','감성'], ['tango-033','감성'], ['tango-046','감성'], ['vals-005',null],
+  ['tango-040','서정'], ['tango-020','서정'], ['tango-3-050','감성'], ['milonga-011',null],
+  ['tango-035','감성'], ['tango-033','감성'], ['tango-046','감성'], ['vals-005',null],
   ['closing-001','마지막 곡']
 ];
 
@@ -939,12 +988,11 @@ const programSeconds = slots => slots.reduce((a, s) => a + (s.kind === 'cortina'
   : totalDur(slotSongs(s)) + SONG_GAP_SEC * Math.max(0, slotSongs(s).length - 1)), 0);
 
 /** 탱고 딴다 total 개 중 i 번째(0부터)의 성격.
- *  앞 = 리듬, 가운데 = 서정, 뒤 1/3 = 감성. 뿌글리에세는 뒤에서만, 마지막 탱고와 그 앞쪽에 띄엄띄엄 나온다.
+ *  앞 = 리듬, 가운데 = 서정, 뒤 1/3 = 감성. 뿌글리에세는 뒤에서만(late), 한 묶음에 한 번만 나온다.
  *  밀롱가는 앞·가운데에서 리듬↔서정을 번갈아 대비시킨다. */
-function timedStage(mode, i, total, hours){
+function timedStage(mode, i, total, hours, late){
   const p = total > 1 ? i / (total - 1) : 1, back = total - 1 - i;
-  const maxLate = hours <= 2 ? 1 : hours <= 4 ? 2 : 3;
-  if(back === 0 || (p >= 2/3 && [0, 2, 5].indexOf(back) >= 0 && [0, 2, 5].indexOf(back) < maxLate))
+  if(late.has(i))
     return {role:'감성', late:true, fits:(t, songs) => songs.every(isLateSong)};
   const rhythm = {role:'리듬', late:false, fits:t => t.axis1 <= -1 && !LUSH_TANDAS.has(t.id)};
   if(p >= 2/3){
@@ -959,20 +1007,39 @@ function timedStage(mode, i, total, hours){
   return {role:'서정', late:false, fits:t => t.axis1 >= -1 && t.axis1 <= 1 && !LUSH_TANDAS.has(t.id)};
 }
 
+/** 뿌글리에세 자리 — 마지막 탱고, 그리고 뒤 30% 안에서 앞쪽 묶음마다 많아야 한 번.
+ *  blockOf[i] = i 번째 탱고가 속한 묶음 번호 */
+function lateSpots(blockOf, hours){
+  const total = blockOf.length, max = hours <= 2 ? 1 : hours <= 4 ? 2 : 3;
+  const spots = [total - 1];
+  for(let i = total - 2; i >= 0 && spots.length < max && i / (total - 1) >= 0.7; i--){
+    const last = spots[spots.length - 1];
+    if(blockOf[i] !== blockOf[last] && last - i >= spots.length + 1) spots.push(i);
+  }
+  return new Set(spots);
+}
 /** 딴다 count 개 + 끝곡으로 한 번 짜 본다. */
 function buildTimedOnce(mode, count, hours, cortinaSec){
   const cfg = TIMED_MODES[mode], slots = [], used = new Set(), recent = [];
+  cortinaBag = [];
   const taken = {'t:la cumparsita':1};                        // 끝곡으로만 튼다
   const seq = Array.from({length:count}, (_, i) => cfg.pattern[i % cfg.pattern.length]);
   // 끝곡 바로 앞은 탱고가 되도록, 발스·밀롱가로 끝나면 하나 앞으로 당긴다
   if(seq[count-1] !== 'tango') [seq[count-1], seq[count-2]] = [seq[count-2], seq[count-1]];
-  const total = seq.filter(g => g === 'tango').length;
-  let no = 0;
+  const blockOf = [];
+  let b = 0;
+  seq.forEach(g => { if(g === 'tango') blockOf.push(b); else b++; });
+  const total = blockOf.length, late = lateSpots(blockOf, hours);
+  const closingOrch = orchKey(findTanda(CLOSING_TANDA).songs[0]);
+  let no = 0, block = new Set();
   for(const g of seq){
     const n = g === 'tango' ? cfg.tango : 3;
-    const st = g === 'tango' ? timedStage(mode, no++, total, hours) : null;
+    if(g !== 'tango') block = new Set();
+    // 끝곡도 마지막 묶음에 바로 이어지므로 그 악단까지 피한다
+    else if(blockOf[no] === blockOf[total-1]) block.add(closingOrch);
+    const st = g === 'tango' ? timedStage(mode, no++, total, hours, late) : null;
     const pool = DATA[g].filter(t => !used.has(t.id)).map(t => ({t, songs:expandSongs(t, n, taken)}))
-      .filter(x => x.songs.length >= n && (!st || st.late || !x.songs.some(isLateSong)));
+      .filter(x => x.songs.length >= n && (!st || ((st.late || !x.songs.some(isLateSong)) && !clashes(x.songs, block))));
     // 점수가 낮을수록 좋은 딴다: 분위기 > 한 악단으로만 > 악단이 최근에 안 나옴 > 원래 짜인 딴다 그대로
     const score = x => (st && !st.fits(x.t, x.songs) ? 8 : 0) + (isMixed(x.t) ? 6 : 0) +
       (x.t.orchestra === recent[0] ? 9 : recent.slice(0, 3).includes(x.t.orchestra) ? 4 : 0) +
@@ -981,6 +1048,7 @@ function buildTimedOnce(mode, count, hours, cortinaSec){
     const best = Math.min(...pool.map(score));
     const cand = pool.filter(x => score(x) === best);
     const x = cand[Math.floor(Math.random() * cand.length)];
+    if(st) x.songs.forEach(s => block.add(orchKey(s)));
     x.songs.forEach(s => { taken[s.id] = 1; taken['t:' + songKey(s).toLowerCase()] = 1; });
     used.add(x.t.id); recent.unshift(x.t.orchestra);
     slots.push({id:uid(), kind:'tanda', tandaId:x.t.id, count:n, role:st ? st.role : null,
@@ -1006,6 +1074,7 @@ function buildTimedProgram(mode, hours, cortinaSec){
 }
 
 function buildProgram(mode, sets, cortinaSec, songCount, hours){
+  cortinaBag = [];
   if(isTimedMode(mode)) return buildTimedProgram(mode, hours, cortinaSec);
   if(isRandomMode(mode)) return buildRandomProgram(mode, songCount);
   if(mode === 'prongga-3h'){
@@ -1021,6 +1090,8 @@ function buildProgram(mode, sets, cortinaSec, songCount, hours){
   const taken = {};                       // 오늘 이미 쓴 곡 (곡 id + 제목)
   let setOrch = new Set();                // 한 세트 안에서 이미 쓴 악단
   let tangoNo = 0;                        // 쁘롱가: 지금까지 나온 탱고 딴다 수
+  const block = new Set();                // 지금 이어지고 있는 탱고 묶음에 나온 악단
+  const apart = n => x => x.genre !== 'tango' || !clashes(expandSongs(x, n, taken), block);
   const push = (t, n, role) => {
     const slot = mkTanda(t, n, role, taken);
     slot.songIds.forEach(id => {
@@ -1028,6 +1099,8 @@ function buildProgram(mode, sets, cortinaSec, songCount, hours){
       taken['t:' + songKey(SONG_INDEX[id]).toLowerCase()] = 1;
     });
     setOrch.add(t.orchestra);
+    if(t.genre === 'tango') slot.songIds.forEach(id => block.add(orchKey(SONG_INDEX[id])));
+    else block.clear();
     slots.push(slot);
     if(cortinaSec > 0) slots.push(mkCortina(cortinaSec));
   };
@@ -1050,7 +1123,7 @@ function buildProgram(mode, sets, cortinaSec, songCount, hours){
                            x => ok(x, true) && x.orchestra !== prev,
                            x => ok(x, true),
                            x => ok(x, false) && x.orchestra !== prev,
-                           x => ok(x, false)], used);
+                           x => ok(x, false)], used, apart(n));
         used.add(t.id); prev = t.orchestra; push(t, n, st ? st.role : null);
       });
     } else if(mode === 'random'){
@@ -1059,7 +1132,7 @@ function buildProgram(mode, sets, cortinaSec, songCount, hours){
         const need = g === 'tango' ? 4 : 3;
         const t = pick(g, [x => canFill(x, need, taken) && fresh(x),
                            x => canFill(x, need, taken) && x.orchestra !== prev,
-                           x => canFill(x, need, taken)], used);
+                           x => canFill(x, need, taken)], used, apart(need));
         used.add(t.id); prev = t.orchestra; push(t, need, null);
       });
     } else {
@@ -1071,12 +1144,12 @@ function buildProgram(mode, sets, cortinaSec, songCount, hours){
         t => canFill(t, need, taken) && fresh(t),
         t => canFill(t, need, taken)
       ];
-      const t1 = pick('tango', mood('axis1',  1, 4), used); used.add(t1.id); push(t1, 4, '로맨틱');
-      const t2 = pick('tango', mood('axis1', -1, 4), used); used.add(t2.id); push(t2, 4, '리드미컬');
+      const t1 = pick('tango', mood('axis1',  1, 4), used, apart(4)); used.add(t1.id); push(t1, 4, '로맨틱');
+      const t2 = pick('tango', mood('axis1', -1, 4), used, apart(4)); used.add(t2.id); push(t2, 4, '리드미컬');
       const tv = pick('vals',  [t => canFill(t, 3, taken) && fresh(t),
                                 t => canFill(t, 3, taken)], used); used.add(tv.id); push(tv, 3, null);
-      const t3 = pick('tango', mood('axis2',  1, 4), used); used.add(t3.id); push(t3, 4, '화려');
-      const t4 = pick('tango', mood('axis2', -1, 4), used); used.add(t4.id); push(t4, 4, '조용');
+      const t3 = pick('tango', mood('axis2',  1, 4), used, apart(4)); used.add(t3.id); push(t3, 4, '화려');
+      const t4 = pick('tango', mood('axis2', -1, 4), used, apart(4)); used.add(t4.id); push(t4, 4, '조용');
       const tm = pick('milonga', [t => canFill(t, 3, taken) && fresh(t),
                                   t => canFill(t, 3, taken)], used); used.add(tm.id); push(tm, 3, null);
     }
@@ -1223,7 +1296,13 @@ function renderProgram(){
     }
     const used = new Set(programSlots.filter(s => s.kind === 'tanda').map(s => s.tandaId));
     const need = g === 'tango' && !/^prongga/.test(programMode) ? 4 : 3;
-    const t = pick(g, x => canFill(x, need), used);   // 손으로 추가할 때는 조건을 느슨하게
+    const block = new Set();                          // 맨 뒤에 이어지고 있는 탱고 묶음의 악단
+    for(const s of programSlots.filter(s => s.kind === 'tanda').reverse()){
+      if(findTanda(s.tandaId).genre !== 'tango') break;
+      slotSongs(s).forEach(x => block.add(orchKey(x)));
+    }
+    const t = pick(g, x => canFill(x, need), used,    // 손으로 추가할 때는 분위기를 따지지 않는다
+                   x => g !== 'tango' || !clashes(expandSongs(x, need), block));
     const sec = parseInt(document.getElementById('cortina-seconds-input').value, 10) || 0;
     if(sec > 0) programSlots.push(mkCortina(sec));
     programSlots.push(mkTanda(t, need, null));
